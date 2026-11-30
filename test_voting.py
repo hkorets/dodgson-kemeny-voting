@@ -10,6 +10,7 @@ from voting import (
     kendall_tau_distance,
     kemeny_winners,
     pairwise_counts,
+    x3c_dodgson_profile,
 )
 
 
@@ -45,6 +46,50 @@ def test_ilp_matches_brute_force_on_random_small_profiles():
         profile = tuple(tuple(generator.sample(candidates, len(candidates))) for _ in range(5))
         for candidate in candidates:
             assert dodgson_score_ilp(profile, candidate).score == dodgson_score(profile, candidate).score
+
+
+def test_ilp_aggregates_identical_ballots():
+    profile = (("A", "B", "C"),) * 500 + (("B", "C", "A"),) * 500
+    result = dodgson_score_ilp(profile, "C")
+    assert result.voter_types == 2
+    assert result.variable_count == 5
+    assert len(result.shifts) == 1_000
+
+
+@pytest.mark.parametrize(
+    ("elements", "subsets", "expected_score"),
+    [
+        (
+            tuple("123456"),
+            (("1", "2", "3"), ("4", "5", "6"), ("1", "4", "6")),
+            8,
+        ),
+        (
+            tuple("123456"),
+            (("1", "2", "3"), ("1", "4", "5"), ("2", "4", "6")),
+            9,
+        ),
+        (
+            tuple("123456789"),
+            (
+                ("1", "2", "3"), ("4", "5", "6"), ("7", "8", "9"),
+                ("1", "4", "7"), ("2", "5", "8"),
+            ),
+            12,
+        ),
+        (
+            tuple("123456789"),
+            (
+                ("1", "8", "9"), ("2", "6", "7"), ("1", "4", "5"),
+                ("1", "3", "8"), ("2", "8", "9"),
+            ),
+            13,
+        ),
+    ],
+)
+def test_x3c_reduction_from_lemma_one(elements, subsets, expected_score):
+    profile = x3c_dodgson_profile(elements, subsets)
+    assert dodgson_score_ilp(profile, "c").score == expected_score
 
 
 def test_kendall_tau_distance():
